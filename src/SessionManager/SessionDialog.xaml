@@ -37,7 +37,7 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
+                    <RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition /><RowDefinition />
                 </Grid.RowDefinitions>
 
                 <TextBlock Style="{StaticResource Label}" Text="Name:" />
@@ -79,6 +79,14 @@
                            Text="(saved — leave empty to keep it)" />
 
                 <CheckBox x:Name="SavePasswordBox" Grid.Row="5" Grid.Column="1" Content="Save password in Windows Credential Manager" />
+
+                <TextBlock Style="{StaticResource Label}" Grid.Row="6" Text="Label color:" />
+                <ComboBox x:Name="ColorLabelBox" Grid.Row="6" Grid.Column="1" Width="200" HorizontalAlignment="Left"
+                          ToolTip="A colored stripe beside the session and on its tab, e.g. red for production" />
+
+                <TextBlock Style="{StaticResource Label}" Grid.Row="7" Text="Notes:" VerticalAlignment="Top" Margin="0,9,12,0" />
+                <TextBox x:Name="NotesBox" Grid.Row="7" Grid.Column="1" AcceptsReturn="True" TextWrapping="Wrap" Height="52"
+                         VerticalScrollBarVisibility="Auto" ToolTip="Shown when the mouse rests on the session in the list" />
             </Grid>
         </GroupBox>
 

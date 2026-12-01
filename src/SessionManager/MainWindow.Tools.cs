@@ -129,6 +129,7 @@ public partial class MainWindow
             menu.Items.Add(item);
         }
         if (_store.Data.Commands.Count > 0) menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Snippets…", "", () => OpenSnippets(tab, terminal), gesture: "Ctrl+Shift+P"));
         menu.Items.Add(Item("Save a new command…", "", () => { if (Dialogs.EditCommand(this, null) is { } c) { _store.Data.Commands.Add(c); Save(); } }));
         menu.Items.Add(Item("Manage saved commands…", "", () => { if (Dialogs.ManageCommands(this, _store.Data.Commands)) Save(); },
             enabled: _store.Data.Commands.Count > 0));
@@ -138,7 +139,6 @@ public partial class MainWindow
     /// <summary>Types the command (and Enter) into the terminal; with multi-exec on, into every included terminal.</summary>
     private void SendCommand(OpenTab tab, SshTerminalView terminal, SavedCommand command)
     {
-        var text = CommandInput(command);
         var tabs = _multiExec && tab.IsBroadcasting
             ? _tabs.Where(t => t.IsBroadcasting && t.View is SshTerminalView { Status: TabStatus.Connected }).ToList()
             : new List<OpenTab> { tab };
@@ -150,8 +150,83 @@ public partial class MainWindow
                     MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
                 return;
         }
-        foreach (var t in targets) t.SendInput(text);
+        for (int i = 0; i < targets.Count; i++) targets[i].SendInput(CommandInput(command, tabs[i]));
         terminal.FocusView();
+    }
+
+    /// <summary>The command with {host}, {user}, {name} and {date} filled in for a tab, typed like a keyboard sends it.</summary>
+    internal static string CommandInput(SavedCommand command, OpenTab tab)
+    {
+        var s = tab.Request.Settings;
+        return CommandInput(new SavedCommand
+        {
+            Name = command.Name, Run = command.Run,
+            Text = ExpandPlaceholders(command.Text, s.Host, RemoteSessions.BareUser(s.Username), tab.Session.Name),
+        });
+    }
+
+    internal static string ExpandPlaceholders(string text, string host, string user, string name) =>
+        text.Replace("{host}", ShellSafe(host)).Replace("{user}", ShellSafe(user)).Replace("{name}", ShellSafe(name)).Replace("{date}", DateTime.Now.ToString("yyyy-MM-dd"));
+
+    /// <summary>Plain values stay as they are; anything with shell characters is single-quoted so a session name can't run commands.</summary>
+    private static string ShellSafe(string v) =>
+        v.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or '@' or ':' or '/') ? v : "'" + v.Replace("'", "'\''") + "'";
+
+    /// <summary>The snippet window (Ctrl+Shift+P in an SSH tab): search the saved commands and send one.</summary>
+    private void OpenSnippets(OpenTab tab, SshTerminalView terminal)
+    {
+        var chosen = SnippetPalette.Pick(this, _store.Data.Commands, () => { if (Dialogs.ManageCommands(this, _store.Data.Commands)) Save(); });
+        if (chosen != null) SendCommand(tab, terminal, chosen);
+        else terminal.FocusView();
+    }
+
+    // ───────────── Run a command on a whole folder ─────────────
+
+    private void RunOnFolder(Node folder)
+    {
+        var sessions = folder.Descendants().Where(n => n.IsSession && n.Protocol == Protocol.Ssh && n.Settings != null).ToList();
+        if (sessions.Count == 0) { Info("There are no SSH sessions in this folder."); return; }
+        new RunOnFolderWindow(this, folder.IsRoot ? "all SSH sessions" : folder.Name, sessions, _store.Data.Commands, ExecOn).Show();
+    }
+
+    /// <summary>Connects to one session with its saved login (never asks), runs the command and returns the exit code and output.</summary>
+    private async Task<(int Exit, string Output)> ExecOn(Node node, string command, CancellationToken ct)
+    {
+        var login = LoginFor(node, "");
+        if (string.IsNullOrEmpty(login.Settings.Username)) throw new InvalidOperationException("No username is saved for this session.");
+        SshLogin? jump = null;
+        if (login.Settings.JumpHostId is Guid jumpId && _store.FindById(jumpId) is { IsSession: true, Protocol: Protocol.Ssh, Settings: not null } j && j != node)
+            jump = LoginFor(j, "jump host ");
+        var text = ExpandPlaceholders(command.Replace("\r\n", "\n"), login.Settings.Host, RemoteSessions.BareUser(login.Settings.Username), node.Name);
+
+        // Unknown or changed server keys and missing passwords are not asked about here: the host just reports why it could not run.
+        var ui = new SshUi
+        {
+            Log = (_, _) => { },
+            ConfirmHostKey = _ => false,
+            Post = a => Dispatcher.InvokeAsync(a),
+            AskPassword = (_, _) => null,
+        };
+        try
+        {
+            using var route = await SshConnector.OpenRouteAsync(login.Settings, jump, ui);
+            using var client = await SshConnector.ConnectAsync(login, route.Host, route.Port, ui, i => new Renci.SshNet.SshClient(i));
+            using var cmd = client.CreateCommand(text);
+            cmd.CommandTimeout = TimeSpan.FromSeconds(60);
+            using var stop = ct.Register(() => { try { client.Disconnect(); } catch { } });
+            await Task.Run(() => cmd.Execute());
+            ct.ThrowIfCancellationRequested();
+            var output = cmd.Result + (string.IsNullOrEmpty(cmd.Error) ? "" : (cmd.Result.Length > 0 && !cmd.Result.EndsWith('\n') ? "\n" : "") + cmd.Error);
+            return ((int?)cmd.ExitStatus ?? -1, output);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new InvalidOperationException("No usable login: no saved password, or it was refused.");
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("Host key", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("The server key is not trusted yet. Open this session once first.");
+        }
     }
 
     /// <summary>What is typed for a command: lines end with Enter (CR) like a keyboard sends; Run adds the last Enter.</summary>

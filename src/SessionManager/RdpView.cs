@@ -42,6 +42,17 @@ public sealed class RdpView : Grid, ISessionView
     private bool _dynamicResizeUnsupported;
     private TabStatus _status = TabStatus.Connecting;
 
+    /// <summary>The sound of the remote PC is not played. Remote Desktop can only change this when connecting, so a change reconnects.</summary>
+    public bool CanMute => true;
+    public bool Muted { get; private set; }
+
+    public void SetMuted(bool muted)
+    {
+        if (Muted == muted) return;
+        Muted = muted;
+        if (_started && !_disposed) Reconnect();
+    }
+
     public FrameworkElement Element => this;
     public TabStatus Status => _status;
     public event Action<TabStatus>? StatusChanged;
@@ -174,6 +185,8 @@ public sealed class RdpView : Grid, ISessionView
             Try(() => ocx.AdvancedSettings2.RDPPort = port);
             // A fixed resolution is scaled to fit the tab; "Fit to tab" resizes the remote desktop itself.
             Try(() => ocx.AdvancedSettings2.SmartSizing = s.SmartSizing || s.Width > 0);
+            Try(() => ocx.SecuredSettings2.AudioRedirectionMode = Muted ? 2 : 0);
+            Try(() => ocx.AdvancedSettings2.AudioRedirectionMode = Muted ? 2 : 0); // 0 = play here, 2 = don't play
             Try(() => ocx.AdvancedSettings2.RedirectDrives = s.RedirectDrives);
             Try(() => ocx.AdvancedSettings2.RedirectPrinters = s.RedirectPrinters);
             Try(() => ocx.AdvancedSettings6.RedirectClipboard = s.RedirectClipboard);

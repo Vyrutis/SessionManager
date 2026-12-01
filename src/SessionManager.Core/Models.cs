@@ -59,6 +59,13 @@ public sealed class SessionSettings
     /// <summary>Network card address for Wake-on-LAN, e.g. "AA:BB:CC:DD:EE:FF"; empty = not set.</summary>
     public string MacAddress { get; set; } = "";
 
+    /// <summary>Remote Desktop and web tabs of this session open with the sound off.</summary>
+    public bool Muted { get; set; }
+    /// <summary>A note shown when the mouse rests on the session in the list.</summary>
+    public string Notes { get; set; } = "";
+    /// <summary>Label color (#RRGGBB) shown beside the session and on its tab, e.g. red for production; empty = none.</summary>
+    public string Color { get; set; } = "";
+
     /// <summary>The address of a web session, e.g. https://10.0.0.1:8443/admin.</summary>
     public string WebUrl(string? host = null, int? port = null)
     {
@@ -173,7 +180,22 @@ public sealed class Node : INotifyPropertyChanged
     public string ReachText
     {
         get => _reachText;
-        set { if (_reachText == value) return; _reachText = value; OnChanged(); }
+        set { if (_reachText == value) return; _reachText = value; OnChanged(); OnChanged(nameof(ToolTipText)); }
+    }
+
+    /// <summary>The label color of the session (#RRGGBB), or empty.</summary>
+    [JsonIgnore]
+    public string ColorHex => Settings?.Color ?? "";
+
+    /// <summary>Status text and the session's note, for the tooltip in the list.</summary>
+    [JsonIgnore]
+    public string ToolTipText
+    {
+        get
+        {
+            var note = Settings?.Notes?.Trim() ?? "";
+            return note.Length == 0 ? _reachText : _reachText.Length == 0 ? note : _reachText + "\n\n" + note;
+        }
     }
 
     private bool _isVisible = true;
@@ -209,7 +231,12 @@ public sealed class Node : INotifyPropertyChanged
         }
     }
 
-    public void NotifySettingsChanged() => OnChanged(nameof(Subtitle));
+    public void NotifySettingsChanged()
+    {
+        OnChanged(nameof(Subtitle));
+        OnChanged(nameof(ColorHex));
+        OnChanged(nameof(ToolTipText));
+    }
 
     public IEnumerable<Node> Descendants()
     {

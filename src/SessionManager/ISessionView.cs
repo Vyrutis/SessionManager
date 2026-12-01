@@ -13,6 +13,13 @@ public interface ISessionView : IDisposable
     void Start();
     void Reconnect();
     void FocusView();
+    /// <summary>True when the tab can end the remote login (not just drop the connection) before it closes.</summary>
+    bool CanLogOut => false;
+    void LogOut() { }
+    /// <summary>True when the tab has sound that can be turned off (Remote Desktop and web pages).</summary>
+    bool CanMute => false;
+    bool Muted => false;
+    void SetMuted(bool muted) { }
 }
 
 /// <summary>Credentials resolved for one connection.</summary>

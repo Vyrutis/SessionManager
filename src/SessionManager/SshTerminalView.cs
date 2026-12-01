@@ -329,6 +329,11 @@ public sealed class SshTerminalView : Grid, ISessionView
         });
     }
 
+    public bool CanLogOut => _shell != null && _status == TabStatus.Connected;
+
+    /// <summary>Ends the remote shell the normal way, so the server sees a logout rather than a dropped connection.</summary>
+    public void LogOut() => SendInput("exit\n");
+
     public void FocusView()
     {
         _web.Focus();

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         InitListTabs();
         InitReachability();
         InitQuickList();
+        InitLayoutAndRetry();
         InitUpdates();
         TabStrip.ItemsSource = _tabs;
         TabStrip.Visibility = Visibility.Collapsed;
@@ -318,6 +319,52 @@ public partial class MainWindow : Window
     private CredentialProfile? ProfileFor(SessionSettings s) =>
         s.CredentialId is Guid id ? _store.Data.Credentials.FirstOrDefault(c => c.Id == id) : null;
 
+    /// <summary>Ends the Remote Desktop login of this session's user on the machine (like "query user" then "logoff").</summary>
+    private async void LogOffRemoteUser(Node node)
+    {
+        if (node.Settings == null) return;
+        var s = node.Settings.Clone();
+        if (ProfileFor(s) is { } profile) { s.Username = profile.Username; s.Domain = profile.Domain; }
+        if (string.IsNullOrWhiteSpace(s.Username)) { Info("This session has no username saved."); return; }
+
+        var password = CredentialStore.Get(PasswordId(node));
+        if (password == null)
+        {
+            var asked = Dialogs.PromptPassword(this, "Password", $"Password for {s.Username} on {s.Host}:", false);
+            if (asked == null) return;
+            password = asked.Value.Password;
+        }
+
+        try
+        {
+            Mouse.OverrideCursor = Cursors.Wait;
+            List<RemoteSession> found;
+            try { found = await Task.Run(() => RemoteSessions.Find(s.Host, s.Username, s.Domain ?? "", password)); }
+            finally { Mouse.OverrideCursor = null; }
+
+            var name = RemoteSessions.BareUser(s.Username);
+            if (found.Count == 0) { Info($"{name} has no open session on {s.Host}."); return; }
+
+            var list = string.Join("\n", found.Select(f => $"  Session {f.Id} ({f.State})"));
+            var ask = MessageBox.Show(this,
+                $"Log off {name} on {s.Host}?\n\n{list}\n\nPrograms running in the session will be closed and unsaved work is lost.",
+                "Log off", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (ask != MessageBoxResult.Yes) return;
+
+            // Close the tabs of this session first, they would only show a dropped connection.
+            foreach (var t in _tabs.Where(t => t.Session == node).ToList()) CloseTab(t);
+
+            Mouse.OverrideCursor = Cursors.Wait;
+            try { await Task.Run(() => RemoteSessions.LogOff(s.Host, s.Username, s.Domain ?? "", password, found.Select(f => f.Id))); }
+            finally { Mouse.OverrideCursor = null; }
+            Info($"{name} was logged off from {s.Host}.");
+        }
+        catch (Exception ex)
+        {
+            Error($"Could not log off {RemoteSessions.BareUser(s.Username)} on {s.Host}", ex);
+        }
+    }
+
     /// <summary>Where a session's password is stored: its credential profile, or the session itself.</summary>
     private Guid PasswordId(Node n) => n.Settings != null && ProfileFor(n.Settings) is { } p ? p.Id : n.Id;
 
@@ -343,7 +390,9 @@ public partial class MainWindow : Window
         var tab = new OpenTab(node, request, view);
         view.StatusChanged += status => { if (status == TabStatus.Connected && node.Parent != null) MarkConnected(node); };
         view.Element.Visibility = Visibility.Collapsed;
+        if (node.Settings is { Muted: true } && view.CanMute) view.SetMuted(true);
         TabHost.Children.Add(view.Element);
+        HookPane(tab);
         _tabs.Add(tab);
         tab.IsBroadcasting = _multiExec && view is SshTerminalView;
         TabStrip.SelectedItem = tab;
@@ -373,8 +422,7 @@ public partial class MainWindow : Window
     private void TabStrip_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         var selected = SelectedTab;
-        foreach (var t in _tabs)
-            t.View.Element.Visibility = t == selected ? Visibility.Visible : Visibility.Collapsed;
+        ApplyLayout();
         if (selected != null)
         {
             Title = $"{selected.Title} - Session Manager";
@@ -576,13 +624,53 @@ public partial class MainWindow : Window
         tab.View.Dispose();
         if (wasSelected && _tabs.Count > 0)
             TabStrip.SelectedItem = _tabs[Math.Min(index, _tabs.Count - 1)];
+        ApplyLayout();
+    }
+
+    /// <summary>Closes one tab; a connected SSH tab first asks whether to log out of the server or just close.</summary>
+    private void RequestCloseTab(OpenTab tab)
+    {
+        if (tab.View.CanLogOut)
+        {
+            var answer = MessageBox.Show(this, $"Log out of {tab.Session.Name}?\n\nYes: log out, then close the tab.\nNo: just close the tab.",
+                "Close tab", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes)
+            {
+                tab.View.LogOut();
+                // Give the exit a moment to reach the server before the connection is dropped.
+                var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+                timer.Tick += (_, _) => { timer.Stop(); CloseTab(tab); };
+                timer.Start();
+                return;
+            }
+        }
+        else if (CanLogOffRdp(tab))
+        {
+            var s = tab.Request.Settings;
+            var answer = MessageBox.Show(this, $"Log off {RemoteSessions.BareUser(s.Username)} on {s.Host}?\n\n" +
+                "Yes: log off (programs in the session close), then close the tab.\nNo: just close the tab; the session keeps running on the machine.",
+                "Close tab", MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.No);
+            if (answer == MessageBoxResult.Cancel) return;
+            if (answer == MessageBoxResult.Yes)
+            {
+                LogOffRdpThenClose(tab);
+                return;
+            }
+        }
+        CloseTab(tab);
     }
 
     private static OpenTab? TabFrom(object sender) => (sender as FrameworkElement)?.DataContext as OpenTab;
 
+    private void TabMuteButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (TabFrom(sender) is { } tab) ToggleMute(tab);
+    }
+
     private void TabCloseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (TabFrom(sender) is { } tab) CloseTab(tab);
+        if (TabFrom(sender) is { } tab) RequestCloseTab(tab);
     }
 
     private void TabItem_PreviewMouseDown(object sender, MouseButtonEventArgs e)
@@ -590,7 +678,7 @@ public partial class MainWindow : Window
         if (TabFrom(sender) is not { } tab) return;
         if (e.ChangedButton == MouseButton.Middle)
         {
-            CloseTab(tab);
+            RequestCloseTab(tab);
             e.Handled = true;
         }
         else if (e.ChangedButton == MouseButton.Right)
@@ -610,6 +698,10 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(Item("Reconnect", "", tab.View.Reconnect));
         menu.Items.Add(Item("Duplicate tab", "", () => DuplicateTab(tab)));
+        menu.Items.Add(AutoReconnectItem(tab));
+        menu.Items.Add(LayoutMenu());
+        if (tab.CanMute)
+            menu.Items.Add(Item(tab.IsMuted ? "Unmute tab" : "Mute tab", tab.IsMuted ? "" : "", () => ToggleMute(tab)));
         if (tab.View is SshTerminalView terminal)
         {
             menu.Items.Add(new Separator());
@@ -627,7 +719,7 @@ public partial class MainWindow : Window
         if (tab.Request.IsTransient)
             menu.Items.Add(Item("Save to session list…", "", () => SaveTabSession(tab), color: "SshBrush"));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Close", "", () => CloseTab(tab), gesture: "Ctrl+Shift+W"));
+        menu.Items.Add(Item("Close", "", () => RequestCloseTab(tab), gesture: "Ctrl+Shift+W"));
         menu.Items.Add(Item("Close other tabs", "", () => CloseOtherTabs(tab), enabled: _tabs.Count > 1));
     }
 
@@ -654,7 +746,12 @@ public partial class MainWindow : Window
         var shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
         if (ctrl && shift && e.Key == Key.W && SelectedTab is { } tab)
         {
-            CloseTab(tab);
+            RequestCloseTab(tab);
+            e.Handled = true;
+        }
+        else if (ctrl && shift && e.Key == Key.P && SelectedTab is { View: SshTerminalView snippetTerminal } snippetTab)
+        {
+            OpenSnippets(snippetTab, snippetTerminal);
             e.Handled = true;
         }
         else if (ctrl && !shift && e.Key == Key.N && !(Keyboard.FocusedElement is DependencyObject dn && IsInsideTab(dn)))
@@ -801,6 +898,8 @@ public partial class MainWindow : Window
             more.Items.Add(new Separator());
             more.Items.Add(Item("Ping host", "\uE839", () => new PingWindow(this, node.Settings!.Host, node.Settings.Port).Show(), color: "RdpBrush"));
             more.Items.Add(Item("Wake up (Wake-on-LAN)...", "\uE7E8", () => WakeUp(node), color: "SshBrush"));
+            if (node.Protocol == Protocol.Rdp)
+                more.Items.Add(Item("Log off my user on the machine...", "\uE711", () => LogOffRemoteUser(node), color: "DangerBrush"));
             more.Items.Add(new Separator());
             more.Items.Add(Item("New folder here", "\uE8F4", () => NewFolder(node.Parent!), color: "FolderBrush"));
             more.Items.Add(Item("Save session to file", "\uE74E", () => Export(node), color: "RdpBrush"));
@@ -819,6 +918,8 @@ public partial class MainWindow : Window
             menu.Items.Add(Item("New folder", "", () => NewFolder(node), color: "FolderBrush"));
             menu.Items.Add(Item("Import session from file...", "", () => Import(node)));
             menu.Items.Add(Item(node.IsRoot ? $"Export all {kind} sessions..." : "Export folder...", "", () => ExportList(node), color: "RdpBrush"));
+            if (node.Protocol == Protocol.Ssh && node.Descendants().Any(d => d.IsSession))
+                menu.Items.Add(Item("Run a command on all sessions here…", "", () => RunOnFolder(node), color: "SshBrush"));
             if (!node.IsRoot)
             {
                 menu.Items.Add(new Separator());
@@ -1678,6 +1779,9 @@ public partial class MainWindow : Window
     {
         var preset = node.Settings!.Clone();
         preset.Host = "";
+        preset.Notes = "";
+        preset.Color = "";
+        preset.Muted = false;
         _store.Data.Presets[node.Protocol] = preset;
         Save();
         var kind = Kind(node.Protocol);

@@ -354,7 +354,7 @@ public static class Dialogs
         var panel = new StackPanel();
         panel.Children.Add(new TextBlock { Text = "Name (shown in the menu):", Margin = new Thickness(0, 0, 0, 4) });
         panel.Children.Add(name);
-        panel.Children.Add(new TextBlock { Text = "Command (several lines are sent one after another):", Margin = new Thickness(0, 8, 0, 4) });
+        panel.Children.Add(new TextBlock { Text = "Command (several lines are sent one after another; {host}, {user}, {name} and {date} are filled in):", Margin = new Thickness(0, 8, 0, 4), TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
         panel.Children.Add(text);
         panel.Children.Add(run);
         var dlg = Build(owner, existing == null ? "Save a command" : "Edit command", "Commands are sent from an SSH tab's menu (right-click the tab), " +

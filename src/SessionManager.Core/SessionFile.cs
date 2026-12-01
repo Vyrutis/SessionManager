@@ -74,6 +74,8 @@ public static class SessionFile
         s.WebPath ??= "";
         s.TrustedCertificate ??= "";
         s.MacAddress ??= "";
+        s.Notes ??= "";
+        s.Color = UiSettings.IsColor(s.Color) ? "#" + s.Color!.Trim().TrimStart('#').ToUpperInvariant() : "";
         s.Tunnels = s.Tunnels?.Where(t => !string.IsNullOrWhiteSpace(t)).ToList() ?? new();
         if (s.FontSize is < 6 or > 72) s.FontSize = 14;
         return s;

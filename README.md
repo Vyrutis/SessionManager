@@ -40,6 +40,9 @@ Both use [SSH.NET](https://github.com/sshnet/SSH.NET) and .NET 10, and read and 
 - **Several at once.** Ctrl+click adds or removes an item, Shift+click (or Shift+arrow keys on Windows) selects a range, Ctrl+A selects the whole tab. Then press Del to delete them all after one question, Enter to connect to all of them, drag them into a folder, or right-click to export them.
 - **Quick connect.** Type `user@host[:port]`, `rdp://host`, `vnc://host` (also `vnc://host:1` for display 1, `vnc://host::5901` for a port) or `https://address` in the toolbar. On Windows the box also lists your recent sessions when you click into it, and finds saved sessions as you type (↓ to pick one, Enter to connect).
 - **Edit several at once** (Windows). Select sessions with Ctrl+click, right-click → *Edit N sessions* and tick what to change: credential profile, user name, password, port, jump host.
+- **Label colors and notes** (Windows). Give a session a colored stripe (e.g. red for production) that shows beside it in the list and on its tab, and a note that appears when you hover over it. Both are set in the session's edit window.
+- **Tab layouts** (Windows). Right-click a tab → *Layout* to show two tabs side by side, stacked, or four in a grid, instead of one at a time. The selected tab and the next ones in the strip are shown; click a pane to select it.
+- **Auto-reconnect** (Windows). Right-click a tab → *Reconnect automatically* to reconnect a dropped tab as soon as the host answers again (checked every 10 seconds, up to 30 tries). It is off by default and not remembered.
 - **Duplicate check** (Windows). Adding a second session for the same address and user asks first.
 - **Connect as…** Open a saved session with different credentials once.
 - **Shortcuts.** On Windows, a desktop shortcut; on Linux, an entry in the application menu (launcher search finds it). Either opens one session directly, and a second launch hands the session to the window that is already open.
@@ -55,7 +58,8 @@ Both use [SSH.NET](https://github.com/sshnet/SSH.NET) and .NET 10, and read and 
 - **Host key checking.** Remembers fingerprints and warns when a server's key changes. If the remembered-keys file can't be read, connections are refused instead of trusting every server again.
 - **Modern algorithms only.** Old key exchange, cipher, MAC and host key algorithms (SHA-1 based, CBC, 3DES, DSA and similar) are not offered, so a very old device may need its SSH settings updated.
 - **Multi-exec.** Send what you type to several SSH tabs at once. Sending asks for confirmation first.
-- **Saved commands** (Windows). Right-click an SSH tab → *Send command*: commands you save once and send with a click, to every included tab when multi-exec is on.
+- **Saved commands and snippets** (Windows). Right-click an SSH tab → *Send command*: commands you save once and send with a click, to every included tab when multi-exec is on. *Snippets…* (Ctrl+Shift+P) opens a search window over the same commands. `{host}`, `{user}`, `{name}` and `{date}` in a command are filled in for each tab; values with special characters are quoted.
+- **Run a command on a folder** (Windows). Right-click a folder → *Run a command on all sessions here…* runs one command on every SSH session in it (6 at a time) with each session's saved login, and lists the result and output per host. It never asks for a password, and there is no terminal, so use commands that don't ask questions (e.g. `sudo -n`). A host whose key you haven't trusted yet is skipped with a message: open that session once first.
 
 ### Web pages of devices (Windows)
 - **Web sessions** open a device's page (router, switch, firewall, iLO / iDRAC, NAS, printer, camera…) in a tab, with back / forward / reload, the address, *Fill login* and *Open in browser*. Paste a whole address such as `https://10.0.0.1:8443/admin` into Host, or type it into quick connect.
@@ -66,6 +70,8 @@ Both use [SSH.NET](https://github.com/sshnet/SSH.NET) and .NET 10, and read and 
 
 ### Remote Desktop
 - Fit to the window or a fixed resolution, color depth and scaling.
+- **Mute** (Windows). The speaker button on a tab silences the remote sound; it is remembered per saved session. Muting an RDP tab reconnects it.
+- **Log off** (Windows). Closing an RDP tab asks whether to log off your user on the machine or just close the tab (the session then keeps running). Right-click a session → ⋯ → *Log off my user on the machine…* ends all of that user's sessions there. It uses the Windows remote session API with the session's password, which is never put on a command line; it isn't offered for sessions that use a jump host.
 - Clipboard, drive (home folder on Linux) and printer redirection. Clipboard redirection is off by default (turn it on per session) so a remote computer can't read what you copy.
 - Domain support. Domains you use are offered before the user name.
 

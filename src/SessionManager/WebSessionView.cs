@@ -181,8 +181,21 @@ public sealed class WebSessionView : Grid, ISessionView
         }
     }
 
+    private bool _muted;
+
+    public bool CanMute => true;
+    public bool Muted => _muted;
+
+    /// <summary>Turns the page's sound off or on straight away.</summary>
+    public void SetMuted(bool muted)
+    {
+        _muted = muted;
+        if (_ready) try { _web.CoreWebView2.IsMuted = muted; } catch { }
+    }
+
     private void Setup(CoreWebView2 core)
     {
+        core.IsMuted = _muted;
         core.Settings.IsStatusBarEnabled = true;
         core.Settings.IsPasswordAutosaveEnabled = false; // passwords live in Credential Manager, not in the browser profile
         core.Settings.IsGeneralAutofillEnabled = false;

@@ -13,6 +13,7 @@
 
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVis" />
+        <local:HexBrushConverter x:Key="HexBrush" />
         <!-- Toolbar labels are hidden (icons only) when the window is too narrow for them. -->
         <Visibility x:Key="ToolLabelVisibility">Visible</Visibility>
         <Thickness x:Key="ToolIconMargin">0,0,6,0</Thickness>
@@ -471,7 +472,17 @@
                         </TreeView.ItemContainerStyle>
                         <TreeView.ItemTemplate>
                             <HierarchicalDataTemplate DataType="{x:Type core:Node}" ItemsSource="{Binding Children}">
-                                <StackPanel x:Name="RowPanel" Orientation="Horizontal" ToolTip="{Binding ReachText}" ToolTipService.InitialShowDelay="600">
+                                <StackPanel x:Name="RowPanel" Orientation="Horizontal" ToolTip="{Binding ToolTipText}" ToolTipService.InitialShowDelay="600">
+                                    <Border Width="3" Height="16" CornerRadius="1.5" Margin="0,0,6,0" VerticalAlignment="Center"
+                                            Background="{Binding ColorHex, Converter={StaticResource HexBrush}}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ColorHex}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
                                     <Grid Margin="0,0,8,0" VerticalAlignment="Center">
                                         <TextBlock x:Name="Icon" FontFamily="{StaticResource Icons}" Text="{Binding Glyph}" FontSize="14"
                                                    VerticalAlignment="Center" Foreground="{DynamicResource FolderBrush}" />
@@ -611,12 +622,26 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:OpenTab}">
                                 <StackPanel Orientation="Horizontal" ToolTip="{Binding ToolTip}">
+                                    <Border Width="3" Height="16" CornerRadius="1.5" Margin="0,0,8,0" VerticalAlignment="Center"
+                                            Background="{Binding ColorHex, Converter={StaticResource HexBrush}}">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding ColorHex}" Value=""><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                    </Border>
                                     <Ellipse Width="7" Height="7" Fill="{Binding StatusBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock FontFamily="{StaticResource Icons}" Text="{Binding Glyph}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                     <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE895;" Foreground="#E3A008" FontSize="11" VerticalAlignment="Center"
                                                Margin="0,0,8,0" ToolTip="Included in multi-exec"
                                                Visibility="{Binding IsBroadcasting, Converter={StaticResource BoolToVis}}" />
                                     <TextBlock Text="{Binding Title}" VerticalAlignment="Center" MaxWidth="220" TextTrimming="CharacterEllipsis" />
+                                    <Button Style="{StaticResource TabCloseButton}" Click="TabMuteButton_Click" ToolTip="{Binding MuteToolTip}"
+                                            Visibility="{Binding CanMute, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock FontFamily="{StaticResource Icons}" Text="{Binding MuteGlyph}" FontSize="11" />
+                                    </Button>
                                     <Button Style="{StaticResource TabCloseButton}" Click="TabCloseButton_Click" ToolTip="Close (Ctrl+Shift+W)">
                                         <TextBlock FontFamily="{StaticResource Icons}" Text="&#xE711;" FontSize="9" />
                                     </Button>

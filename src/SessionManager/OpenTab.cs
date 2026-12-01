@@ -20,8 +20,9 @@ public sealed class OpenTab : INotifyPropertyChanged
         Session = session;
         Request = request;
         View = view;
-        view.StatusChanged += _ =>
+        view.StatusChanged += status =>
         {
+            if (status == TabStatus.Connected) { WasConnected = true; Attempts = 0; }
             OnChanged(nameof(StatusBrush));
             OnChanged(nameof(ToolTip));
         };
@@ -31,10 +32,18 @@ public sealed class OpenTab : INotifyPropertyChanged
     private void OnSessionChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Node.Name)) OnChanged(nameof(Title));
+        else if (e.PropertyName == nameof(Node.ColorHex)) OnChanged(nameof(ColorHex));
     }
 
     /// <summary>Called when the tab closes, so the session node doesn't keep the closed tab alive.</summary>
     public void Detach() => Session.PropertyChanged -= OnSessionChanged;
+
+    /// <summary>Reconnect by itself when the connection drops and the host answers again.</summary>
+    public bool AutoReconnect { get; set; }
+    /// <summary>The tab has been connected at least once (a first login that never worked is not retried).</summary>
+    public bool WasConnected { get; private set; }
+    public int Attempts { get; set; }
+    public bool Retrying { get; set; }
 
     private bool _isBroadcasting;
 
@@ -56,6 +65,24 @@ public sealed class OpenTab : INotifyPropertyChanged
 
     public string Title => Request.IsOverride ? $"{Session.Name} ({Request.Settings.Username})" : Session.Name;
     public string Glyph => Session.Glyph;
+    /// <summary>The session's label color (#RRGGBB), or empty.</summary>
+    public string ColorHex => Session.ColorHex;
+
+    /// <summary>Only Remote Desktop and web tabs have sound to mute.</summary>
+    public bool CanMute => View.CanMute;
+    public bool IsMuted => View.Muted;
+    public string MuteGlyph => IsMuted ? "" : "";
+    // Remote Desktop can only change its sound routing when it connects.
+    public string MuteToolTip => (IsMuted ? "Sound is off. Click to turn it on" : "Mute this tab") + (View is RdpView ? " (reconnects)" : "");
+
+    public void ToggleMute()
+    {
+        if (!View.CanMute) return;
+        View.SetMuted(!View.Muted);
+        OnChanged(nameof(IsMuted));
+        OnChanged(nameof(MuteGlyph));
+        OnChanged(nameof(MuteToolTip));
+    }
 
     public Brush StatusBrush => View.Status switch
     {

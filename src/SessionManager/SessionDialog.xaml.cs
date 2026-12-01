@@ -15,6 +15,12 @@ public partial class SessionDialog : Window
     private static readonly (string Label, int Bpp)[] ColorDepths =
         { ("True color (32 bit)", 32), ("24 bit", 24), ("High color (16 bit)", 16), ("15 bit", 15) };
 
+    private static readonly (string Name, string Hex)[] Labels =
+    {
+        ("None", ""), ("Red", "#E5484D"), ("Orange", "#F76B15"), ("Yellow", "#E5B800"), ("Green", "#30A46C"),
+        ("Teal", "#12A594"), ("Blue", "#3E63DD"), ("Purple", "#8E4EC6"), ("Pink", "#D6409F"), ("Gray", "#8B8D98"),
+    };
+
     private readonly Protocol _protocol;
     private readonly bool _hasSavedPassword;
     private readonly IReadOnlyList<CredentialProfile> _profiles;
@@ -44,6 +50,25 @@ public partial class SessionDialog : Window
         HostBox.Text = settings.Host;
         PortBox.Text = settings.Port.ToString();
         SavePasswordBox.IsChecked = true;
+        foreach (var (labelName, hex) in Labels)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            if (hex.Length > 0)
+                row.Children.Add(new Border
+                {
+                    Width = 12, Height = 12, CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 8, 0),
+                    Background = (System.Windows.Media.Brush)new HexBrushConverter().Convert(hex, typeof(System.Windows.Media.Brush), null!, null!),
+                });
+            row.Children.Add(new TextBlock { Text = labelName });
+            ColorLabelBox.Items.Add(new ComboBoxItem { Content = row, Tag = hex });
+        }
+        ColorLabelBox.SelectedIndex = Math.Max(0, Array.FindIndex(Labels, l => l.Hex.Equals(settings.Color, StringComparison.OrdinalIgnoreCase)));
+        if (ColorLabelBox.SelectedIndex == 0 && !string.IsNullOrEmpty(settings.Color))
+        {
+            ColorLabelBox.Items.Add(new ComboBoxItem { Content = "Custom (" + settings.Color + ")", Tag = settings.Color });
+            ColorLabelBox.SelectedIndex = ColorLabelBox.Items.Count - 1;
+        }
+        NotesBox.Text = settings.Notes;
         PasswordHint.Visibility = hasSavedPassword ? Visibility.Visible : Visibility.Collapsed;
         PasswordBox.PasswordChanged += (_, _) =>
             PasswordHint.Visibility = hasSavedPassword && PasswordBox.Password.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -239,6 +264,8 @@ public partial class SessionDialog : Window
             s.Domain = _protocol == Protocol.Rdp ? domain : "";
         }
         s.CredentialId = SelectedProfile?.Id;
+        s.Color = (ColorLabelBox.SelectedItem as ComboBoxItem)?.Tag as string ?? "";
+        s.Notes = NotesBox.Text.Trim();
         s.JumpHostId = SelectedId(JumpBoxFor(_protocol));
 
         if (_protocol == Protocol.Ssh)
